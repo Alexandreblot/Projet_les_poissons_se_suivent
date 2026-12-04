@@ -1,155 +1,244 @@
-#include <iostream>
-#include <vector>
-#include <cstdlib>
-#include <ctime>
-#include <cmath>
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
-#include "SDL.hpp"
 #include "Poisson.hpp"
 #include "Rocher.hpp"
-#include "Sons.hpp"
-#include "Panneau.hpp"
+#include <SDL2/SDL.h>
+#include <iostream>
+#include <cmath>
+#include <vector>
+#include <map>
+#include <algorithm>
 
-int main(int argc, char* argv[]) {
-    srand(static_cast<unsigned>(time(nullptr)));
+Poisson::Poisson(SDL_Renderer* renderer, double vitesse, double direction, double positionX, double positionY, double taille)
+    : renderer(renderer), vitesse(vitesse), direction(direction), positionX(positionX), positionY(positionY), taille(taille) {
+}
 
-    SDL_Renderer* render = initialisation();
+void Poisson::updatePosition() {
+    positionX += vitesse * cos(direction);
+    positionY += vitesse * sin(direction);
 
-    // ---- Images ----
-    IMG_Init(IMG_INIT_JPG | IMG_INIT_PNG);
-    SDL_Texture* fond = IMG_LoadTexture(render, "fond_marin1.jpg");
-    if (!fond) {
-        std::cout << "Erreur chargement image : " << IMG_GetError() << std::endl;
-    }
-    SDL_Texture* imageRocher = IMG_LoadTexture(render, "rocher2.png");
-    if (!imageRocher) {
-        std::cout << "Erreur chargement image rocher : " << IMG_GetError() << std::endl;
-    }
+    handleCollisionWithWindowBounds();
+}
 
-    int largeur, hauteur;
-    SDL_GetRendererOutputSize(render, &largeur, &hauteur);
+void Poisson::handleCollisionWithWindowBounds() {
+    int windowWidth, windowHeight;
+    SDL_GetRendererOutputSize(renderer, &windowWidth, &windowHeight);
 
-    // ---- Sons (dossier "sons") et panneau de réglages ----
-    Sons sons("sons");
-    Panneau panneau(render, largeur);
+    const double marge = 20;
 
-    // ---- Rochers ----
-    const int nombreRochers = 30;
-    const int rayonMin = 10;            // taille minimale (demi-largeur)
-    const int rayonMax = 100;           // taille maximale
-    std::vector<Rocher> rochers;
-    for (int i = 0; i < nombreRochers; i++) {
-        double rayon = rayonMin + rand() % (rayonMax - rayonMin + 1);
-        double x = rand() % largeur;
-        double y = rand() % hauteur;
-        rochers.emplace_back(render, imageRocher, x, y, rayon);
+    if (positionX < -marge) {
+        positionX = windowWidth + marge;
+    } else if (positionX > windowWidth + marge) {
+        positionX = -marge;
     }
 
-    // ---- Obstacles créés par les clics de souris ----
-    const double rayonClic = 10;        // taille de la zone qui repousse les poissons
-    const Uint32 dureeClic = 100;       // durée de vie en millisecondes
-    const double rayonPeur = 150;       // distance à partir de laquelle les poissons paniquent
-    bool boutonEnfonce = false;         // vrai tant que le bouton gauche est maintenu
-    std::vector<Rocher> clics;          // obstacles temporaires (ils n'ont pas d'image)
-    std::vector<Uint32> finClics;       // instant où chaque obstacle disparaît
+    if (positionY < -marge) {
+        positionY = windowHeight + marge;
+    } else if (positionY > windowHeight + marge) {
+        positionY = -marge;
+    }
+}
 
-    // Dessine un cercle blanc pour voir où l'on a cliqué
-    auto dessinerCercle = [&](int cx, int cy, int r) {
-        SDL_SetRenderDrawColor(render, 255, 255, 255, 255);
-        for (int i = 0; i < 90; i++) {
-            double a = i * 2 * M_PI / 90;
-            SDL_RenderDrawPoint(render, cx + static_cast<int>(r * std::cos(a)),
-                                        cy + static_cast<int>(r * std::sin(a)));
+// ---------------------------------------------------------------------------
+// Dessin du poisson : on le dessine UNE FOIS dans une texture (une par taille),
+// puis chaque poisson ne fait que copier cette texture à sa position.
+// ---------------------------------------------------------------------------
+
+// Texture d'un poisson, avec ses dimensions
+struct TexturePoisson {
+    SDL_Texture* tex;
+    int w, h;        // taille de la texture
+    int cx, cy;      // centre du corps dans la texture
+};
+
+// Crée la texture d'un poisson une seule fois par taille, puis la renvoie depuis le cache
+static TexturePoisson& texturePoisson(SDL_Renderer* renderer, double taille) {
+    static std::map<double, TexturePoisson> cache;
+
+    auto it = cache.find(taille);
+    if (it != cache.end()) return it->second;
+
+    const int rx = std::max(1, static_cast<int>(20 * taille));        // demi-longueur du corps
+    const int ry = std::max(1, static_cast<int>(10 * taille));        // demi-hauteur du corps
+    const int tailLen = std::max(1, static_cast<int>(15 * taille));   // longueur de la queue
+
+    TexturePoisson t;
+    t.w = tailLen + 2 * rx + 1;
+    t.h = 2 * ry + 1;
+    t.cx = tailLen + rx;
+    t.cy = ry;
+    t.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888,
+                              SDL_TEXTUREACCESS_TARGET, t.w, t.h);
+    SDL_SetTextureBlendMode(t.tex, SDL_BLENDMODE_BLEND);
+
+    // On dessine dans la texture au lieu de l'écran
+    SDL_Texture* ancienneCible = SDL_GetRenderTarget(renderer);
+    SDL_SetRenderTarget(renderer, t.tex);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);        // fond transparent
+    SDL_RenderClear(renderer);
+
+    // Corps et queue en BLANC : la couleur finale est appliquée à l'affichage
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    for (int dy = -ry; dy <= ry; dy++) {
+        int half = static_cast<int>(rx * std::sqrt(1.0 - static_cast<double>(dy * dy) / (ry * ry)));
+        SDL_RenderDrawLine(renderer, t.cx - half, t.cy + dy, t.cx + half, t.cy + dy);
+    }
+    for (int dx = 0; dx <= tailLen; dx++) {
+        int h = dx * ry / tailLen;
+        SDL_RenderDrawLine(renderer, t.cx - rx - dx, t.cy - h, t.cx - rx - dx, t.cy + h);
+    }
+
+    // Œil noir (le noir ne change pas quand on teinte la texture)
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderDrawPoint(renderer, t.cx + rx / 2, t.cy - ry / 3);
+
+    SDL_SetRenderTarget(renderer, ancienneCible);        // retour à l'écran
+
+    return cache[taille] = t;
+}
+
+void Poisson::dessiner() {
+    TexturePoisson& t = texturePoisson(renderer, taille);
+
+    // Couleur selon le nombre de voisins : 0 = rouge, voisinsMax ou plus = vert
+    const int voisinsMax = 8;
+    double v = std::min(nbVoisins, voisinsMax) / static_cast<double>(voisinsMax);   // entre 0 et 1
+
+    Uint8 r = static_cast<Uint8>(255 * std::min(1.0, 2.0 * (1.0 - v)));
+    Uint8 g = static_cast<Uint8>(255 * std::min(1.0, 2.0 * v));
+    SDL_SetTextureColorMod(t.tex, r, g, 0);   // teinte la texture blanche
+
+    SDL_Rect dest = {
+        static_cast<int>(positionX) - t.cx,
+        static_cast<int>(positionY) - t.cy,
+        t.w,
+        t.h
+    };
+    SDL_RenderCopy(renderer, t.tex, NULL, &dest);
+}
+
+void Poisson::suivreBanc(const std::vector<Poisson>& banc, const ParametresBanc& params) {
+    const double rayonVision = params.rayonVision;
+    const double distanceMin = params.distanceMin;
+    const double vitesseVirage = params.vitesseVirage;
+
+    double alignX = 0, alignY = 0;     // somme des directions des voisins
+    double centreX = 0, centreY = 0;   // somme des positions des voisins
+    double separX = 0, separY = 0;     // poussée pour s'écarter
+    int voisins = 0;
+
+    for (const Poisson& autre : banc) {
+        if (&autre == this) continue;   // on ne se compare pas à soi-même
+
+        double dx = autre.positionX - positionX;
+        double dy = autre.positionY - positionY;
+        double dist = std::sqrt(dx * dx + dy * dy);
+
+        if (dist > rayonVision || dist == 0) continue;   // trop loin
+
+        voisins++;
+        alignX += std::cos(autre.direction);
+        alignY += std::sin(autre.direction);
+        centreX += autre.positionX;
+        centreY += autre.positionY;
+
+        if (dist < distanceMin) {
+            separX -= dx / dist;   // direction opposée au voisin
+            separY -= dy / dist;
         }
+    }
+    nbVoisins = voisins;
+    if (voisins == 0) return;   // seul : il continue tout droit
+
+    // Direction vers le centre des voisins (vecteur de longueur 1)
+    double versCentreX = centreX / voisins - positionX;
+    double versCentreY = centreY / voisins - positionY;
+    double norme = std::sqrt(versCentreX * versCentreX + versCentreY * versCentreY);
+    if (norme > 0) {
+        versCentreX /= norme;
+        versCentreY /= norme;
+    }
+
+    // Direction souhaitée = direction actuelle + les trois règles
+    double voulueX = std::cos(direction)
+                + params.poidsAlignement * (alignX / voisins)
+                + params.poidsCohesion * versCentreX
+                + params.poidsSeparation * separX;
+    double voulueY = std::sin(direction)
+                + params.poidsAlignement * (alignY / voisins)
+                + params.poidsCohesion * versCentreY
+                + params.poidsSeparation * separY;
+
+    double angleVoulu = std::atan2(voulueY, voulueX);
+
+    // Différence d'angle ramenée entre -π et +π, pour tourner par le chemin le plus court
+    double diff = angleVoulu - direction;
+    while (diff > M_PI)  diff -= 2 * M_PI;
+    while (diff < -M_PI) diff += 2 * M_PI;
+
+    direction += diff * vitesseVirage;   // on tourne un peu, pas d'un coup
+}
+
+void Poisson::eviterRochers(const std::vector<Rocher>& rochers) {
+    const double tailleCorps = 8;     // distance entre le centre du poisson et la surface du rocher
+    const double margeVision = 35;    // à partir de quelle distance du rocher le poisson commence à tourner
+    const double vitesseVirage = 0.35;
+
+    auto ramener = [](double a) {     // ramène un angle entre -π et +π
+        while (a > M_PI)  a -= 2 * M_PI;
+        while (a < -M_PI) a += 2 * M_PI;
+        return a;
     };
 
-    // ---- Poissons ----
-    int nombrePoissons = 400;
-    std::vector<Poisson> poissons;
-    for (int i = 0; i < nombrePoissons; i++) {
-        if (i % 50 == 0) {
-            poissons.emplace_back(render, 3, rand() % 360, rand() % largeur, rand() % hauteur, 2);
+    for (const Rocher& r : rochers) {
+        double dx = positionX - r.positionX;
+        double dy = positionY - r.positionY;
+        double dist = std::sqrt(dx * dx + dy * dy);
+        if (dist == 0) { dx = 1; dist = 1; }
+
+        double limite = r.rayon + tailleCorps;
+        if (dist > limite + margeVision) continue;   // rocher trop loin
+
+        // Angle qui pointe directement à l'opposé du rocher
+        double angleFuite = std::atan2(dy, dx);
+
+        // Deux directions tangentes au rocher : on prend celle qui demande le moins de virage
+        double tangenteA = angleFuite + M_PI / 2;
+        double tangenteB = angleFuite - M_PI / 2;
+        double tangente = (std::fabs(ramener(tangenteA - direction)) < std::fabs(ramener(tangenteB - direction)))
+                              ? tangenteA : tangenteB;
+
+        if (dist < limite) {
+            // Mur : on remet le poisson sur la surface et on le fait glisser le long du rocher
+            positionX = r.positionX + dx / dist * limite;
+            positionY = r.positionY + dy / dist * limite;
+            direction = tangente;
         } else {
-            poissons.emplace_back(render, 3, rand() % 360, rand() % largeur, rand() % hauteur, 0.5);
+            // Approche : plus on est près, plus on tourne fort vers la tangente
+            double force = 1.0 - (dist - limite) / margeVision;   // 0 (loin) -> 1 (contre le rocher)
+            direction += ramener(tangente - direction) * force * vitesseVirage;
         }
     }
+}
 
-    // ---- Boucle principale ----
-    bool running = true;
-    SDL_Event event;
+void Poisson::fuir(double sourceX, double sourceY, double rayonPeur) {
+    const double accelerationMax = 4;   // pixels en plus par image, au plus près de la source
 
-    while (running) {
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) running = false;
+    double dx = positionX - sourceX;
+    double dy = positionY - sourceY;
+    double dist = std::sqrt(dx * dx + dy * dy);
+    if (dist >= rayonPeur) return;       // pas de danger ici
+    if (dist == 0) { dx = 1; dist = 1; }
 
-            // Le panneau s'occupe de ses barres : si l'événement est pour lui, on passe au suivant
-            if (panneau.gererEvenement(event)) continue;
+    double force = 1.0 - dist / rayonPeur;   // 0 (au bord de la zone) -> 1 (sur la source)
+    double angleFuite = std::atan2(dy, dx);
 
-            // Clic gauche : obstacle temporaire qui fait fuir les poissons
-            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-                clics.emplace_back(render, nullptr, event.button.x, event.button.y, rayonClic);
-                finClics.push_back(SDL_GetTicks() + dureeClic);
-                boutonEnfonce = true;
-            }
-            if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
-                boutonEnfonce = false;
-            }
+    double diff = angleFuite - direction;
+    while (diff > M_PI)  diff -= 2 * M_PI;
+    while (diff < -M_PI) diff += 2 * M_PI;
 
-            // Clic droit : on ajoute un rocher permanent de taille aléatoire + un son
-            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
-                double rayon = rayonMin + rand() % (rayonMax - rayonMin + 1);
-                rochers.emplace_back(render, imageRocher, event.button.x, event.button.y, rayon);
-                sons.jouerAleatoire();
-            }
-        }
+    // Plus on est proche, plus le poisson se retourne vite et fonce droit à l'opposé
+    direction += diff * (0.2 + 0.7 * force);
 
-        SDL_RenderCopy(render, fond, NULL, NULL);
-
-        for (auto& r : rochers) {
-            r.dessiner();
-        }
-
-        // Bouton maintenu : le dernier obstacle suit la souris et ne disparaît pas
-        if (boutonEnfonce && !clics.empty()) {
-            int mx, my;
-            SDL_GetMouseState(&mx, &my);
-            clics.back().positionX = mx;
-            clics.back().positionY = my;
-            finClics.back() = SDL_GetTicks() + dureeClic;
-        }
-
-        // On supprime les obstacles de clic expirés, puis on affiche les autres
-        for (size_t i = clics.size(); i-- > 0;) {
-            if (SDL_GetTicks() >= finClics[i]) {
-                clics.erase(clics.begin() + i);
-                finClics.erase(finClics.begin() + i);
-            }
-        }
-        for (auto& c : clics) {
-            dessinerCercle(static_cast<int>(c.positionX), static_cast<int>(c.positionY), static_cast<int>(c.rayon));
-        }
-
-        for (auto& p : poissons) {
-            p.suivreBanc(poissons, panneau.params);
-            p.eviterRochers(rochers);
-            p.eviterRochers(clics);
-            for (auto& c : clics) {
-                p.fuir(c.positionX, c.positionY, rayonPeur);
-            }
-            p.vitesse = panneau.vitesse;
-            p.updatePosition();
-            p.dessiner();
-        }
-
-        panneau.dessiner();   // par-dessus tout le reste
-
-        SDL_RenderPresent(render);
-        SDL_Delay(16);
-    }
-
-    SDL_DestroyTexture(imageRocher);
-    SDL_DestroyTexture(fond);
-    IMG_Quit();
-    return 0;   // sons et panneau se libèrent tout seuls (destructeurs)
+    // Coup de nageoire : il va plus vite pendant la fuite
+    positionX += std::cos(direction) * accelerationMax * force;
+    positionY += std::sin(direction) * accelerationMax * force;
 }
