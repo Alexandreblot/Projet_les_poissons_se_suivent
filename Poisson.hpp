@@ -4,6 +4,7 @@
 #include <SDL2/SDL.h>
 #include <array>
 #include <cmath>
+#include "Grille.hpp"
 
 // M_PI n'existe pas toujours (Windows) : on le définit si besoin
 #ifndef M_PI
@@ -45,10 +46,11 @@ public:
 
     void dessiner();
     void updatePosition();
-    void suivreBanc(const std::vector<Poisson>& banc, const ParametresBanc& params);
-    void eviterRochers(const std::vector<Rocher>& rochers);
+    void suivreBanc(const Grille<Poisson>& banc, const ParametresBanc& params);
+    void eviterRochers(const std::vector<Rocher>& rochers);                   // liste entière (clics)
+    void eviterRochers(const Grille<Rocher>& rochers, double rayonRocherMax);  // cases proches
     void fuir(double sourceX, double sourceY, double rayonPeur, double accelerationMax = 4);
-    void chercherAlgues(std::vector<Algue>& algues);   // va vers l'algue la plus proche et la mange
+    void chercherAlgues(const Grille<Algue>& algues);  // va vers l'algue la plus proche et la mange
     void metabolisme();                                // perd de l'énergie, meurt si elle tombe à 0
     double facteurVitesse() const;                     // ralentit quand il a faim
     bool pretAPondre() const;                          // assez d'énergie pour faire un bébé ?
@@ -56,4 +58,5 @@ public:
 private:
     SDL_Renderer* renderer;
     void handleCollisionWithWindowBounds();
+    void eviterRocher(const Rocher& r);
 };

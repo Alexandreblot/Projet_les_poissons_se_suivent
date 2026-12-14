@@ -112,6 +112,12 @@ int main(int argc, char* argv[]) {
         requins.emplace_back(render, rand() % largeur, rand() % hauteur, (rand() % 628) / 100.0);
     }
 
+    // ---- Grilles : une par type d'objet à détecter ----
+    Grille<Poisson> grillePoissons;
+    Grille<Rocher> grilleRochers;
+    Grille<Algue> grilleAlgues;
+    const double rayonRocherMax = rayonMax / dezoom;
+
     // ---- Boucle principale ----
     bool running = true;
     SDL_Event event;
@@ -206,12 +212,19 @@ int main(int argc, char* argv[]) {
             dessinerCercle(static_cast<int>(c.positionX), static_cast<int>(c.positionY), static_cast<int>(c.rayon));
         }
 
+        // ---- Rangement dans les cases ----
+        int largeurEcran, hauteurEcran;
+        SDL_GetRendererOutputSize(render, &largeurEcran, &hauteurEcran);
+        grillePoissons.reconstruire(poissons, largeurEcran, hauteurEcran);
+        grilleRochers.reconstruire(rochers, largeurEcran, hauteurEcran);
+        grilleAlgues.reconstruire(algues, largeurEcran, hauteurEcran);
+
         // ---- Poissons ----
         std::vector<Poisson> bebes;
         for (auto& p : poissons) {
-            p.suivreBanc(poissons, panneau.params);
-            p.chercherAlgues(algues);
-            p.eviterRochers(rochers);
+            p.suivreBanc(grillePoissons, panneau.params);
+            p.chercherAlgues(grilleAlgues);
+            p.eviterRochers(grilleRochers, rayonRocherMax);
             p.eviterRochers(clics);
             for (auto& c : clics) {
                 p.fuir(c.positionX, c.positionY, rayonPeur);
@@ -236,9 +249,11 @@ int main(int argc, char* argv[]) {
 
         // ---- Requins ----
         std::vector<Requin> bebesRequins;
+        // Les poissons ont bougé et des bébés ont été ajoutés : on les range à nouveau
+        grillePoissons.reconstruire(poissons, largeurEcran, hauteurEcran);
         for (auto& s : requins) {
-            s.chasser(poissons);
-            s.eviterRochers(rochers);
+            s.chasser(grillePoissons);
+            s.eviterRochers(grilleRochers, rayonRocherMax);
             s.vitesse = panneau.vitesse * s.facteurVitesse();
             s.updatePosition();
             s.dessiner();

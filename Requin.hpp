@@ -2,6 +2,7 @@
 
 #include <vector>
 #include <SDL2/SDL.h>
+#include "Grille.hpp"
 
 class Poisson;
 class Rocher;
@@ -25,8 +26,8 @@ public:
     bool vivant = true;
 
     // Vieillit, a faim, cherche le poisson le plus proche, le poursuit et le mange
-    void chasser(std::vector<Poisson>& poissons);
-    void eviterRochers(const std::vector<Rocher>& rochers);
+    void chasser(const Grille<Poisson>& poissons);
+    void eviterRochers(const Grille<Rocher>& rochers, double rayonRocherMax);
     double facteurVitesse() const;   // multiplicateur selon la faim et la poursuite
     void updatePosition();
     void dessiner();

@@ -90,7 +90,7 @@ Requin::Requin(SDL_Renderer* renderer, double positionX, double positionY, doubl
     ageMax = reglages::requinAgeMin + rand() % reglages::requinAgeVariation;
 }
 
-void Requin::chasser(std::vector<Poisson>& poissons) {
+void Requin::chasser(const Grille<Poisson>& poissons) {
     // Vie : on vieillit, on a faim
     age++;
     energie -= reglages::requinFaim;
@@ -102,8 +102,8 @@ void Requin::chasser(std::vector<Poisson>& poissons) {
     // Poisson vivant le plus proche
     Poisson* cible = nullptr;
     double meilleure = reglages::requinVision;
-    for (Poisson& p : poissons) {
-        if (!p.vivant) continue;
+    poissons.pourChaqueProche(positionX, positionY, reglages::requinVision, [&](Poisson& p) {
+        if (!p.vivant) return;
         double dx = p.positionX - positionX;
         double dy = p.positionY - positionY;
         double dist = std::sqrt(dx * dx + dy * dy);
@@ -111,7 +111,7 @@ void Requin::chasser(std::vector<Poisson>& poissons) {
             meilleure = dist;
             cible = &p;
         }
-    }
+    });
 
     enChasse = (cible != nullptr);
     if (!cible) {
@@ -137,19 +137,20 @@ void Requin::chasser(std::vector<Poisson>& poissons) {
     }
 }
 
-void Requin::eviterRochers(const std::vector<Rocher>& rochers) {
+void Requin::eviterRochers(const Grille<Rocher>& rochers, double rayonRocherMax) {
     const double tailleCorps = 14;    // distance entre le centre du requin et la surface du rocher
     const double margeVision = 45;
     const double vitesseVirage = 0.3;
 
-    for (const Rocher& r : rochers) {
+    // 59 = 14 de corps + 45 de vision
+    rochers.pourChaqueProche(positionX, positionY, rayonRocherMax + 59, [&](const Rocher& r) {
         double dx = positionX - r.positionX;
         double dy = positionY - r.positionY;
         double dist = std::sqrt(dx * dx + dy * dy);
         if (dist == 0) { dx = 1; dist = 1; }
 
         double limite = r.rayon + tailleCorps;
-        if (dist > limite + margeVision) continue;
+        if (dist > limite + margeVision) return;
 
         double angleFuite = std::atan2(dy, dx);
         double tangenteA = angleFuite + M_PI / 2;
@@ -165,7 +166,7 @@ void Requin::eviterRochers(const std::vector<Rocher>& rochers) {
             double force = 1.0 - (dist - limite) / margeVision;
             direction += ramener(tangente - direction) * force * vitesseVirage;
         }
-    }
+    });
 }
 
 double Requin::facteurVitesse() const {

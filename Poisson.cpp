@@ -121,7 +121,7 @@ void Poisson::dessiner() {
     SDL_RenderCopy(renderer, t.tex, NULL, &dest);
 }
 
-void Poisson::suivreBanc(const std::vector<Poisson>& banc, const ParametresBanc& params) {
+void Poisson::suivreBanc(const Grille<Poisson>& banc, const ParametresBanc& params) {
     const double rayonVision = params.rayonVision;
     const double distanceMin = params.distanceMin;
     const double vitesseVirage = params.vitesseVirage;
@@ -131,14 +131,14 @@ void Poisson::suivreBanc(const std::vector<Poisson>& banc, const ParametresBanc&
     double separX = 0, separY = 0;     // poussée pour s'écarter
     int voisins = 0;
 
-    for (const Poisson& autre : banc) {
-        if (&autre == this || !autre.vivant) continue;   // pas soi-même, ni un poisson déjà mangé
+    banc.pourChaqueProche(positionX, positionY, rayonVision, [&](const Poisson& autre) {
+        if (&autre == this || !autre.vivant) return;   // pas soi-même, ni un poisson déjà mangé
 
         double dx = autre.positionX - positionX;
         double dy = autre.positionY - positionY;
         double dist = std::sqrt(dx * dx + dy * dy);
 
-        if (dist > rayonVision || dist == 0) continue;   // trop loin
+        if (dist > rayonVision || dist == 0) return;   // trop loin
 
         voisins++;
         alignX += std::cos(autre.direction);
@@ -150,7 +150,7 @@ void Poisson::suivreBanc(const std::vector<Poisson>& banc, const ParametresBanc&
             separX -= dx / dist;   // direction opposée au voisin
             separY -= dy / dist;
         }
-    }
+    });
     nbVoisins = voisins;
     if (voisins == 0) return;   // seul : il continue tout droit
 
@@ -184,6 +184,16 @@ void Poisson::suivreBanc(const std::vector<Poisson>& banc, const ParametresBanc&
 }
 
 void Poisson::eviterRochers(const std::vector<Rocher>& rochers) {
+    for (const Rocher& r : rochers) eviterRocher(r);
+}
+
+void Poisson::eviterRochers(const Grille<Rocher>& rochers, double rayonRocherMax) {
+    // rayonRocherMax + 43 = plus grande distance à laquelle un rocher compte (8 de corps + 35 de vision)
+    rochers.pourChaqueProche(positionX, positionY, rayonRocherMax + 43,
+                             [&](const Rocher& r) { eviterRocher(r); });
+}
+
+void Poisson::eviterRocher(const Rocher& r) {
     const double tailleCorps = 8;     // distance entre le centre du poisson et la surface du rocher
     const double margeVision = 35;    // à partir de quelle distance du rocher le poisson commence à tourner
     const double vitesseVirage = 0.35;
@@ -194,34 +204,32 @@ void Poisson::eviterRochers(const std::vector<Rocher>& rochers) {
         return a;
     };
 
-    for (const Rocher& r : rochers) {
-        double dx = positionX - r.positionX;
-        double dy = positionY - r.positionY;
-        double dist = std::sqrt(dx * dx + dy * dy);
-        if (dist == 0) { dx = 1; dist = 1; }
+    double dx = positionX - r.positionX;
+    double dy = positionY - r.positionY;
+    double dist = std::sqrt(dx * dx + dy * dy);
+    if (dist == 0) { dx = 1; dist = 1; }
 
-        double limite = r.rayon + tailleCorps;
-        if (dist > limite + margeVision) continue;   // rocher trop loin
+    double limite = r.rayon + tailleCorps;
+    if (dist > limite + margeVision) return;   // rocher trop loin
 
-        // Angle qui pointe directement à l'opposé du rocher
-        double angleFuite = std::atan2(dy, dx);
+    // Angle qui pointe directement à l'opposé du rocher
+    double angleFuite = std::atan2(dy, dx);
 
-        // Deux directions tangentes au rocher : on prend celle qui demande le moins de virage
-        double tangenteA = angleFuite + M_PI / 2;
-        double tangenteB = angleFuite - M_PI / 2;
-        double tangente = (std::fabs(ramener(tangenteA - direction)) < std::fabs(ramener(tangenteB - direction)))
-                              ? tangenteA : tangenteB;
+    // Deux directions tangentes au rocher : on prend celle qui demande le moins de virage
+    double tangenteA = angleFuite + M_PI / 2;
+    double tangenteB = angleFuite - M_PI / 2;
+    double tangente = (std::fabs(ramener(tangenteA - direction)) < std::fabs(ramener(tangenteB - direction)))
+                          ? tangenteA : tangenteB;
 
-        if (dist < limite) {
-            // Mur : on remet le poisson sur la surface et on le fait glisser le long du rocher
-            positionX = r.positionX + dx / dist * limite;
-            positionY = r.positionY + dy / dist * limite;
-            direction = tangente;
-        } else {
-            // Approche : plus on est près, plus on tourne fort vers la tangente
-            double force = 1.0 - (dist - limite) / margeVision;   // 0 (loin) -> 1 (contre le rocher)
-            direction += ramener(tangente - direction) * force * vitesseVirage;
-        }
+    if (dist < limite) {
+        // Mur : on remet le poisson sur la surface et on le fait glisser le long du rocher
+        positionX = r.positionX + dx / dist * limite;
+        positionY = r.positionY + dy / dist * limite;
+        direction = tangente;
+    } else {
+        // Approche : plus on est près, plus on tourne fort vers la tangente
+        double force = 1.0 - (dist - limite) / margeVision;   // 0 (loin) -> 1 (contre le rocher)
+        direction += ramener(tangente - direction) * force * vitesseVirage;
     }
 }
 
@@ -269,13 +277,13 @@ bool Poisson::pretAPondre() const {
     return vivant && recharge == 0 && energie >= reglages::poissonSeuilPonte;
 }
 
-void Poisson::chercherAlgues(std::vector<Algue>& algues) {
+void Poisson::chercherAlgues(const Grille<Algue>& algues) {
     if (energie >= reglages::energieMax * 0.9) return;   // il n'a pas faim
 
     Algue* cible = nullptr;
     double meilleure = reglages::vueAlgue;
-    for (Algue& a : algues) {
-        if (!a.vivante) continue;
+    algues.pourChaqueProche(positionX, positionY, reglages::vueAlgue, [&](Algue& a) {
+        if (!a.vivante) return;
         double dx = a.positionX - positionX;
         double dy = a.positionY - positionY;
         double dist = std::sqrt(dx * dx + dy * dy);
@@ -283,7 +291,7 @@ void Poisson::chercherAlgues(std::vector<Algue>& algues) {
             meilleure = dist;
             cible = &a;
         }
-    }
+    });
     if (!cible) return;
 
     // Assez près : il la mange
