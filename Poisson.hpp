@@ -3,7 +3,12 @@
 #include <vector>
 #include <SDL2/SDL.h>
 #include <array>
-#include <vector>
+#include <cmath>
+
+// M_PI n'existe pas toujours (Windows) : on le définit si besoin
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 struct ParametresBanc {
     double rayonVision = 100;
@@ -15,6 +20,7 @@ struct ParametresBanc {
 };
 
 class Rocher;
+class Algue;
 
 class Poisson {
 public:
@@ -28,11 +34,24 @@ public:
     double taille;
     int nbVoisins = 0;
 
+    // ---- Vie du poisson ----
+    double energie = 60;     // 0 = mort de faim
+    int recharge = 0;        // images à attendre avant de pouvoir se reproduire
+    bool vivant = true;      // passe à false quand il est mangé ou mort de faim
+
+    // Réduction de l'affichage des poissons (dézoom) : 1 = taille normale, 3 = 3 fois plus petits.
+    // Réglé une fois par main ; ne change que le dessin, pas le comportement.
+    static double dezoom;
+
     void dessiner();
     void updatePosition();
     void suivreBanc(const std::vector<Poisson>& banc, const ParametresBanc& params);
     void eviterRochers(const std::vector<Rocher>& rochers);
-    void fuir(double sourceX, double sourceY, double rayonPeur);
+    void fuir(double sourceX, double sourceY, double rayonPeur, double accelerationMax = 4);
+    void chercherAlgues(std::vector<Algue>& algues);   // va vers l'algue la plus proche et la mange
+    void metabolisme();                                // perd de l'énergie, meurt si elle tombe à 0
+    double facteurVitesse() const;                     // ralentit quand il a faim
+    bool pretAPondre() const;                          // assez d'énergie pour faire un bébé ?
 
 private:
     SDL_Renderer* renderer;

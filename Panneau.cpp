@@ -30,6 +30,7 @@ Panneau::Panneau(SDL_Renderer* renderer, int largeurFenetre) : renderer(renderer
     const int panneauX = largeurFenetre - panneauL - 10;
     panneauHaut = { panneauX, 10, panneauL, 235 };
     panneauBas  = { panneauX, 10 + 235 + 10, panneauL, 185 };
+    panneauStats = { panneauX, 10 + 235 + 10 + 185 + 10, panneauL, 90 };
 
     // ---- Les barres : zone, rang dans la zone, nom, paramètre, min, max, couleur ----
     // Panneau du haut : perception et mouvement
@@ -69,7 +70,7 @@ bool Panneau::gererEvenement(const SDL_Event& event) {
             }
         }
         // Un clic dans le panneau est pour le panneau : le main ne doit pas créer d'obstacle
-        return dans(panneauHaut, mx, my) || dans(panneauBas, mx, my);
+        return dans(panneauHaut, mx, my) || dans(panneauBas, mx, my) || dans(panneauStats, mx, my);
     }
 
     // On lâche la barre (le main doit aussi voir cet événement : on renvoie false)
@@ -87,6 +88,18 @@ bool Panneau::gererEvenement(const SDL_Event& event) {
     return false;
 }
 
+void Panneau::repositionner(int largeurFenetre) {
+    const int nouveauX = largeurFenetre - panneauHaut.w - 10;
+    const int decalage = nouveauX - panneauHaut.x;
+
+    panneauHaut.x += decalage;
+    panneauBas.x  += decalage;
+    panneauStats.x += decalage;
+    for (auto& s : sliders) {
+        s.rail.x += decalage;
+    }
+}
+
 void Panneau::dessinerTexte(const std::string& texte, int x, int y, SDL_Color couleur) {
     if (!police) return;
     SDL_Surface* surf = TTF_RenderUTF8_Blended(police, texte.c_str(), couleur);
@@ -102,7 +115,7 @@ void Panneau::dessinerTexte(const std::string& texte, int x, int y, SDL_Color co
 
 void Panneau::dessiner() {
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    for (const SDL_Rect* zone : { &panneauHaut, &panneauBas }) {
+    for (const SDL_Rect* zone : { &panneauHaut, &panneauBas, &panneauStats }) {
         SDL_SetRenderDrawColor(renderer, 20, 20, 30, 200);   // fond sombre semi-transparent
         SDL_RenderFillRect(renderer, zone);
         SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
@@ -111,6 +124,14 @@ void Panneau::dessiner() {
 
     dessinerTexte("Perception et mouvement", panneauHaut.x + 15, panneauHaut.y + 12, {255, 255, 255, 255});
     dessinerTexte("Poids des regles",        panneauBas.x + 15,  panneauBas.y + 12,  {255, 255, 255, 255});
+    dessinerTexte("Ecosysteme",              panneauStats.x + 15, panneauStats.y + 10, {255, 255, 255, 255});
+    char stats[64];
+    std::snprintf(stats, sizeof(stats), "Poissons : %d", nbPoissons);
+    dessinerTexte(stats, panneauStats.x + 15, panneauStats.y + 32, {255, 170, 80, 255});
+    std::snprintf(stats, sizeof(stats), "Requins : %d", nbRequins);
+    dessinerTexte(stats, panneauStats.x + 15, panneauStats.y + 50, {150, 180, 220, 255});
+    std::snprintf(stats, sizeof(stats), "Algues : %d", nbAlgues);
+    dessinerTexte(stats, panneauStats.x + 15, panneauStats.y + 68, {100, 220, 120, 255});
 
     for (const auto& s : sliders) {
         s.dessiner(renderer);

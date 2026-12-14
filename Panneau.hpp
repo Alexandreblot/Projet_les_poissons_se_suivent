@@ -60,6 +60,9 @@ public:
     ParametresBanc params;     // rayon de vision, poids, etc. (défini dans Poisson.hpp)
     double vitesse = 3;        // vitesse de tous les poissons
 
+    // Compteurs affichés dans le troisième panneau : à mettre à jour dans main
+    int nbPoissons = 0, nbRequins = 0, nbAlgues = 0;
+
     // À appeler pour chaque événement SDL.
     // Renvoie true si le panneau s'en est occupé (le main doit alors l'ignorer).
     bool gererEvenement(const SDL_Event& event);
@@ -67,11 +70,15 @@ public:
     // À appeler à chaque frame, après avoir dessiné le reste
     void dessiner();
 
+    // À appeler quand la fenêtre change de taille : recolle le panneau au bord droit
+    void repositionner(int largeurFenetre);
+
 private:
     SDL_Renderer* renderer;
     TTF_Font* police = nullptr;
     SDL_Rect panneauHaut;
     SDL_Rect panneauBas;
+    SDL_Rect panneauStats;
     std::vector<Slider> sliders;
     int sliderActif = -1;      // indice de la barre qu'on tient (-1 = aucune)
 
