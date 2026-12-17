@@ -41,10 +41,9 @@ void Poisson::handleCollisionWithWindowBounds() {
     }
 }
 
-// ---------------------------------------------------------------------------
+
 // Dessin du poisson : on le dessine UNE FOIS dans une texture (une par taille),
 // puis chaque poisson ne fait que copier cette texture à sa position.
-// ---------------------------------------------------------------------------
 
 // Texture d'un poisson, avec ses dimensions
 struct TexturePoisson {
@@ -257,9 +256,8 @@ void Poisson::fuir(double sourceX, double sourceY, double rayonPeur, double acce
     positionY += std::sin(direction) * accelerationMax * force;
 }
 
-// ---------------------------------------------------------------------------
+
 // Vie du poisson : faim, algues, reproduction
-// ---------------------------------------------------------------------------
 
 void Poisson::metabolisme() {
     energie -= reglages::poissonFaim;

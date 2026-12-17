@@ -74,13 +74,13 @@ int main(int argc, char* argv[]) {
     };
 
     // ---- Poissons ----
-    int nombrePoissons = 400;
+    int nombrePoissons = 700;
     std::vector<Poisson> poissons;
     for (int i = 0; i < nombrePoissons; i++) {
-        if (i % 50 == 0) {
+        if (i % 40 == 0) {
             poissons.emplace_back(render, 3, rand() % 360, rand() % largeur, rand() % hauteur, 2);
         } else {
-            poissons.emplace_back(render, 3, rand() % 360, rand() % largeur, rand() % hauteur, 0.5);
+            poissons.emplace_back(render, 3, rand() % 360, rand() % largeur, rand() % hauteur, 0.75);
         }
         poissons.back().energie = 40 + rand() % 31;   // chacun démarre avec 40 à 70 d'énergie
     }
@@ -106,7 +106,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ---- Requins (clic molette pour en ajouter un à la souris) ----
-    const int nombreRequins = 4;
+    const int nombreRequins = 5;
     std::vector<Requin> requins;
     for (int i = 0; i < nombreRequins; i++) {
         requins.emplace_back(render, rand() % largeur, rand() % hauteur, (rand() % 628) / 100.0);

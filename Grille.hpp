@@ -3,16 +3,11 @@
 #include <algorithm>
 #include <vector>
 
-// ---------------------------------------------------------------------------
-// L'écran est découpé en cases carrées. Chaque objet est rangé dans sa case,
-// puis on ne regarde que les cases proches au lieu de toute la liste.
-// T doit avoir les membres positionX et positionY.
-// ---------------------------------------------------------------------------
+
 template <class T>
 class Grille {
 public:
-    // À appeler à chaque image, et après tout ajout ou suppression dans la liste
-    // (la grille garde des pointeurs vers les objets)
+
     void reconstruire(std::vector<T>& objets, int largeur, int hauteur) {
         colonnes = largeur / tailleCase + 1;
         lignes = hauteur / tailleCase + 1;
